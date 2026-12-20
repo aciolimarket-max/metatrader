@@ -270,6 +270,7 @@ textarea:focus{border-color:var(--blu);box-shadow:0 0 0 3px #2f7bff33}
 .meetp b{font-size:20px;color:#fff}.meetp span{color:#c8d3ea;max-width:380px;font-size:14px}
 .mtic{width:72px;height:72px;border-radius:22px;display:grid!important;place-items:center;background:linear-gradient(135deg,#00897b,#1e8e3e);box-shadow:0 10px 30px rgba(0,137,123,.45)}.mtic svg.i{width:34px!important;height:34px!important;color:#fff}
 .meetp:hover .mtic{transform:scale(1.05)}.mtic{transition:transform .2s}
+@media(max-width:640px){#mo{height:300px!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -336,7 +337,8 @@ addEventListener('pagehide',()=>{flush()});
 async function saveProfile(x,fields){const {error}=await SB.from('profiles').update(fields).eq('id',x.id);if(error){toast('Erro: '+error.message);return false}Object.assign(x,mapP({...toRow(x),...fields}));return true}
 const toRow=x=>({id:x.id,name:x.name,email:x.email,phone:x.phone,optin:x.optin,role:x.role,status:x.status,created_at:new Date(x.created).toISOString(),last_login:x.lastLogin?new Date(x.lastLogin).toISOString():null});
 async function loadMe(user){
- const {data:p,error}=await SB.from('profiles').select('*').eq('id',user.id).maybeSingle();
+ let p=null,error=null;
+ for(let i=0;i<4;i++){const r=await SB.from('profiles').select('*').eq('id',user.id).maybeSingle();p=r.data;error=r.error;if(p||error)break;await new Promise(res=>setTimeout(res,500))}
  if(error||!p){ME=null;return 'erro'}
  if(p.status==='bloqueado'){await SB.auth.signOut();ME=null;return 'bloqueado'}
  ME=mapP(p);
@@ -848,11 +850,16 @@ function motion(cv){
    if(!c){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(lx,ly,5,0,7);ctx.fill();ctx.strokeStyle=`rgba(${rgb},.5)`;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(lx,ly);ctx.lineTo(W,ly);ctx.stroke();ctx.setLineDash([])}
   }
   if(st!=='wait'){
-   const px=W*0.78,py=H*0.42,fs=Math.min(84,W/7);
+   const fs=Math.min(84,W/6.4),py=H*0.42;
+   const big=Math.round(m*100)+'%';
+   const sub=c?`Rodada #${round} encerrada em ${m.toFixed(2).replace('.',',')}x`:`${m.toFixed(2).replace('.',',')}x · Rodada #${round}`;
+   ctx.font=`800 ${fs}px Inter,sans-serif`;const bw=ctx.measureText(big).width;
+   ctx.font='600 14px Inter,sans-serif';const sw=ctx.measureText(sub).width;
+   const half=Math.max(bw,sw)/2+10;let px=Math.min(W*0.78,W-half);px=Math.max(px,half);
    ctx.textAlign='center';ctx.fillStyle=`rgb(${rgb})`;ctx.font=`800 ${fs}px Inter,sans-serif`;ctx.shadowColor=`rgba(${rgb},.6)`;ctx.shadowBlur=24;
-   ctx.fillText(Math.round(m*100)+'%',px,py);ctx.shadowBlur=0;
+   ctx.fillText(big,px,py);ctx.shadowBlur=0;
    ctx.font='600 14px Inter,sans-serif';ctx.fillStyle='#e8edf7';
-   ctx.fillText(c?`Rodada #${round} encerrada em ${m.toFixed(2).replace('.',',')}x`:`${m.toFixed(2).replace('.',',')}x · Rodada #${round}`,px,py+30);ctx.textAlign='left';
+   ctx.fillText(sub,px,py+30);ctx.textAlign='left';
   }
   if(!reduce)requestAnimationFrame(frame);
  }
