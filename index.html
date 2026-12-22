@@ -955,7 +955,7 @@ async function brokerView(u){
    const lucro=(invS!=null&&retS!=null)?retS-invS:null;
    const out=lucro==null?'':lucro>0?'Ganhou':lucro<0?'Perdeu':'Empate';
    const dt=bkPick(t,['datetime','created_at','date','time','opened_at']);let when='';if(dt){const d=new Date(dt);if(!isNaN(d))when=d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
-   return `<div class="lesson" style="cursor:default"><span class="lth" style="background:${up?'rgba(38,212,200,.18)':'rgba(242,84,91,.18)'};color:${up?'#26d4c8':'#f2545b'}">${ic(up?'up':'down')}</span>
+   return `<div class="lesson" style="cursor:default"><span class="lth" style="background:${up?'rgba(38,212,200,.18)':'rgba(242,84,91,.18)'};color:${up?'#26d4c8':'#f2545b'}">${up?'<svg viewBox="0 0 24 24" width="24" height="24" style="fill:currentColor;display:block"><path d="M12 6l8 12H4z"/></svg>':'<svg viewBox="0 0 24 24" width="24" height="24" style="fill:currentColor;display:block"><path d="M12 18L4 6h16z"/></svg>'}</span>
     <span class="lt"><b>${sym} · ${up?'Alta':'Baixa'}</b><small>${invS!=null?bkMoney(invS):''}${when?' · '+when:''}</small></span>
     <span style="text-align:right">${lucro!=null?`<b style="color:${lucro>=0?'#26d4c8':'#f2545b'}">${lucro>=0?'+':''}${bkMoney(lucro)}</b>`:''}${out?`<small class="muted" style="display:block">${out}</small>`:''}</span></div>`};
  pane.innerHTML=`<div class="stack-v">
@@ -963,15 +963,49 @@ async function brokerView(u){
    <div class="row" style="gap:8px"><button class="ghost" id="bkr">${ic('up')} Atualizar</button><button class="ghost" id="bko">Sair da corretora</button></div></div>
   <div class="row"><h2 class="sec">Saldo</h2></div>
   <div class="grid3">${accCards}</div>
+  <div class="row"><h2 class="sec">Operar</h2></div>
+  <div class="card">
+   <p class="muted" style="margin:0 0 12px">Abra uma operação de FAST na sua conta.</p>
+   <div><label class="lbl">${ic('wallet')} Valor da entrada</label>
+    <div class="ft-st" style="max-width:240px;margin-top:6px"><button type="button" id="bkvm" aria-label="Diminuir">-</button><input id="bkv" value="1,00" inputmode="decimal" aria-label="Valor"><button type="button" id="bkvp" aria-label="Aumentar">+</button></div></div>
+   <div class="st" style="margin:12px 0">${[1,5,10,25,50,100].map(v=>`<button class="na" data-v="${v}">R$ ${v}</button>`).join('')}</div>
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <button class="btn" id="bkup" style="background:linear-gradient(135deg,#1f9d82,#26d4c8);color:#04110e;font-weight:800">▲ ALTA</button>
+    <button class="btn" id="bkdn" style="background:linear-gradient(135deg,#c13a43,#f2545b);font-weight:800">▼ BAIXA</button>
+   </div>
+   <div id="bkmsg" style="margin-top:12px"></div>
+  </div>
   <div class="row"><h2 class="sec">Histórico recente</h2></div>
   <div class="stack-v">${txs.length?txs.slice(0,15).map(txRow).join(''):'<p class="muted">Nenhuma operação encontrada ainda.</p>'}</div>
   <details class="card"><summary class="muted" style="cursor:pointer">Detalhes técnicos (para ajustes)</summary>
    <pre style="white-space:pre-wrap;word-break:break-word;font-size:11px;color:#8a93aa;margin-top:10px">conta[0]: ${esc(JSON.stringify(accs[0]||BKS.boot||null,null,1)).slice(0,1200)}
 
-operação[0]: ${esc(JSON.stringify(txs[0]||null,null,1)).slice(0,800)}</pre></details>
+operação[0]: ${esc(JSON.stringify(txs[0]||null,null,1)).slice(0,800)}
+
+resposta da última ordem: ${esc(JSON.stringify(BKS._lastOrder||null,null,1)).slice(0,900)}</pre></details>
  </div>`;
  document.getElementById('bko').onclick=()=>{BKS=null;BK2=null;broker(u)};
  document.getElementById('bkr').onclick=()=>broker(u);
+ const bv=document.getElementById('bkv'),fv=n=>bv.value=Math.max(0,n).toFixed(2).replace('.',',');
+ document.getElementById('bkvm').onclick=()=>fv(num(bv.value)-1);
+ document.getElementById('bkvp').onclick=()=>fv(num(bv.value)+1);
+ pane.querySelectorAll('[data-v]').forEach(c=>c.onclick=()=>fv(num(c.dataset.v)));
+ document.getElementById('bkup').onclick=()=>bkOrder(u,1);
+ document.getElementById('bkdn').onclick=()=>bkOrder(u,0);
+}
+function bkMsg(t,err){const el=document.getElementById('bkmsg');if(el)el.innerHTML=`<div class="${err?'err':'alert ok'}" style="margin:0">${esc(t)}</div>`}
+async function bkOrder(u,dir){
+ const val=num(document.getElementById('bkv').value);
+ if(!(val>0))return bkMsg('Informe um valor maior que zero.',true);
+ const cents=Math.round(val*100),nome=dir?'ALTA':'BAIXA',cor=dir?'#26d4c8':'#f2545b';
+ openModal(`<h2 class="sec" style="margin-top:0">Confirmar operação</h2>
+  <p>Abrir <b style="color:${cor}">${nome}</b> de <b>${brl(val)}</b> em FAST, na sua conta?</p>
+  <div class="row" style="justify-content:flex-end;gap:8px"><button class="ghost" data-close>Cancelar</button><button class="btn" id="bkok">Confirmar ${nome}</button></div>`);
+ document.getElementById('bkok').onclick=async()=>{
+  const b=document.getElementById('bkok');b.disabled=true;b.textContent='Enviando…';
+  try{const r=await bkApi('/transactions',{method:'POST',token:BKS.token,body:{symbol:'FAST',type:dir,direction:dir,amount_cents:cents,symbol_price:0,account_id:0}});
+   BKS._lastOrder=r;closeModal();bkMsg('Operação enviada! Atualizando saldo…');setTimeout(()=>broker(u),1000);
+  }catch(e){BKS._lastOrder={erro:bkErr(e)};closeModal();bkMsg(bkErr(e),true)}};
 }
 
 /* ---------- meta diária ---------- */
