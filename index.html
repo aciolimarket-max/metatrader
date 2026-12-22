@@ -940,7 +940,7 @@ function brokerLogin(u,err){
  document.getElementById('bkgo').onclick=doLogin;
  document.getElementById('bkp').onkeydown=e=>{if(e.key==='Enter')doLogin()};
 }
-function bkAccName(a){const t=String(bkPick(a,['type','name','account_type'])||'');if(a.is_demo||a.demo||/demo|treino|pratic/i.test(t))return'Conta demo';if(/real/i.test(t))return'Conta real';return t||'Conta';}
+function bkAccName(a){const t=String(bkPick(a,['type','name','account_type'])||'');if(a.is_demo||a.demo||/demo|treino|pratic/i.test(t))return'Conta demo';if(/real/i.test(t))return'Conta real';return t||'Saldo disponível';}
 async function brokerView(u){
  const pane=document.getElementById('pane');
  const accs=BKS.accounts||[],txs=BKS.txs||[];
@@ -948,13 +948,16 @@ async function brokerView(u){
  const accCards=accs.length?accs.map(a=>{const bal=bkPick(a,['balance','amount','value','total','available']);
    return `<div class="card"><div class="muted">${esc(bkAccName(a))}</div><div class="big">${bal!=null?bkMoney(bal):'—'}</div></div>`}).join(''):
    `<div class="card muted">Não encontrei o saldo na resposta da corretora. Veja os detalhes abaixo e me manda que eu ajusto.</div>`;
- const txRow=t=>{const sym=esc(bkPick(t,['symbol','asset','ticker','instrument'])||'—');
-   const dir=bkPick(t,['direction','side']);const up=dir===1||dir==='1'||/up|buy|call|alta/i.test(String(dir||''));
-   const amt=bkPick(t,['amount','value','invested','bet']);const prof=bkPick(t,['profit','result','payout','pnl']);
-   const stt=String(bkPick(t,['status','state','result'])||'');const when=bkPick(t,['created_at','date','time','opened_at']);
+ const txRow=t=>{const sym=esc(bkPick(t,['symbol_name','symbol','asset','ticker','instrument'])||'—');
+   const dr=bkPick(t,['type','direction','side']);const up=dr===1||dr==='1'||/up|buy|call|alta/i.test(String(dr||''));
+   const invS=bkPick(t,['amount_cents'])??(bkPick(t,['amount'])!=null?num(bkPick(t,['amount']))*100:null);
+   const retS=bkPick(t,['return_cents'])??(bkPick(t,['return'])!=null?num(bkPick(t,['return']))*100:null);
+   const lucro=(invS!=null&&retS!=null)?retS-invS:null;
+   const out=lucro==null?'':lucro>0?'Ganhou':lucro<0?'Perdeu':'Empate';
+   const dt=bkPick(t,['datetime','created_at','date','time','opened_at']);let when='';if(dt){const d=new Date(dt);if(!isNaN(d))when=d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
    return `<div class="lesson" style="cursor:default"><span class="lth" style="background:${up?'rgba(38,212,200,.18)':'rgba(242,84,91,.18)'};color:${up?'#26d4c8':'#f2545b'}">${ic(up?'up':'down')}</span>
-    <span class="lt"><b>${sym} · ${up?'Alta':'Baixa'}</b><small>${amt!=null?bkMoney(amt):''}${when?' · '+esc(String(when).slice(0,16).replace('T',' ')):''}</small></span>
-    <span style="text-align:right">${prof!=null?`<b style="color:${(Number(prof)||0)>=0?'#26d4c8':'#f2545b'}">${bkMoney(prof)}</b>`:''}${stt?`<small class="muted" style="display:block">${esc(stt)}</small>`:''}</span></div>`};
+    <span class="lt"><b>${sym} · ${up?'Alta':'Baixa'}</b><small>${invS!=null?bkMoney(invS):''}${when?' · '+when:''}</small></span>
+    <span style="text-align:right">${lucro!=null?`<b style="color:${lucro>=0?'#26d4c8':'#f2545b'}">${lucro>=0?'+':''}${bkMoney(lucro)}</b>`:''}${out?`<small class="muted" style="display:block">${out}</small>`:''}</span></div>`};
  pane.innerHTML=`<div class="stack-v">
   <div class="card row"><div><div class="muted">Conectado como</div><b>${nome||esc(BKS.user)}</b></div>
    <div class="row" style="gap:8px"><button class="ghost" id="bkr">${ic('up')} Atualizar</button><button class="ghost" id="bko">Sair da corretora</button></div></div>
