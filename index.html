@@ -875,6 +875,7 @@ function motion(cv){
 const BK={base:'https://api.axelbroker.online',site:1};
 let BKS=null;   // sessão em memória: {token,refresh,user,me,accounts,boot,txs}
 let BK2=null;   // estado temporário de 2FA: {user,token}
+let BKWS=null;  // socket de diagnóstico do jogo ao vivo
 const bkMoney=c=>brl((Number(c)||0)/100); // valores vêm em centavos
 const bkPick=(o,ks)=>{for(const k of ks){const v=o&&o[k];if(v!=null&&v!=='')return v}return undefined};
 const bkArr=(o,ks)=>{if(Array.isArray(o))return o;for(const k of ks){if(o&&Array.isArray(o[k]))return o[k];if(o&&o.data&&Array.isArray(o.data[k]))return o.data[k]}return o&&Array.isArray(o.data)?o.data:[]};
@@ -964,16 +965,12 @@ async function brokerView(u){
   <div class="row"><h2 class="sec">Saldo</h2></div>
   <div class="grid3">${accCards}</div>
   <div class="row"><h2 class="sec">Operar</h2></div>
+  <div class="card" style="padding:0;overflow:hidden"><canvas id="bmo" style="display:block;width:100%;height:280px"></canvas></div>
   <div class="card">
-   <p class="muted" style="margin:0 0 12px">Abra uma operação de FAST na sua conta.</p>
-   <div><label class="lbl">${ic('wallet')} Valor da entrada</label>
-    <div class="ft-st" style="max-width:240px;margin-top:6px"><button type="button" id="bkvm" aria-label="Diminuir">-</button><input id="bkv" value="1,00" inputmode="decimal" aria-label="Valor"><button type="button" id="bkvp" aria-label="Aumentar">+</button></div></div>
-   <div class="st" style="margin:12px 0">${[1,5,10,25,50,100].map(v=>`<button class="na" data-v="${v}">R$ ${v}</button>`).join('')}</div>
-   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-    <button class="btn" id="bkup" style="background:linear-gradient(135deg,#1f9d82,#26d4c8);color:#04110e;font-weight:800">▲ ALTA</button>
-    <button class="btn" id="bkdn" style="background:linear-gradient(135deg,#c13a43,#f2545b);font-weight:800">▼ BAIXA</button>
-   </div>
-   <div id="bkmsg" style="margin-top:12px"></div>
+   <p class="muted" style="margin:0 0 12px">O FAST é um jogo de multiplicador ao vivo: você entra na rodada e faz o cashout antes de cair. Pra operar com o valor e o tempo certos, por enquanto a negociação abre a sala oficial da corretora. Em breve dá pra operar direto por aqui.</p>
+   <a class="btn" href="${BROKER}" target="_blank" rel="noopener">Negociar na sala oficial ${ic('ext')}</a>
+   <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><button class="ghost" id="bksnf">Diagnóstico do jogo ao vivo (beta)</button><p class="muted" style="margin:6px 0 0;font-size:12px">Conecta no jogo e mostra as mensagens reais, pra montar o gráfico do nosso jeito.</p></div>
+   <div id="bksnflog" style="margin-top:12px"></div>
   </div>
   <div class="row"><h2 class="sec">Histórico recente</h2></div>
   <div class="stack-v">${txs.length?txs.slice(0,15).map(txRow).join(''):'<p class="muted">Nenhuma operação encontrada ainda.</p>'}</div>
@@ -986,12 +983,29 @@ resposta da última ordem: ${esc(JSON.stringify(BKS._lastOrder||null,null,1)).sl
  </div>`;
  document.getElementById('bko').onclick=()=>{BKS=null;BK2=null;broker(u)};
  document.getElementById('bkr').onclick=()=>broker(u);
- const bv=document.getElementById('bkv'),fv=n=>bv.value=Math.max(0,n).toFixed(2).replace('.',',');
- document.getElementById('bkvm').onclick=()=>fv(num(bv.value)-1);
- document.getElementById('bkvp').onclick=()=>fv(num(bv.value)+1);
- pane.querySelectorAll('[data-v]').forEach(c=>c.onclick=()=>fv(num(c.dataset.v)));
- document.getElementById('bkup').onclick=()=>bkOrder(u,1);
- document.getElementById('bkdn').onclick=()=>bkOrder(u,0);
+ const bmo=document.getElementById('bmo');if(bmo)motion(bmo);
+ const sf=document.getElementById('bksnf');if(sf)sf.onclick=()=>bkSniff();
+}
+function bkSniff(){
+ const el=document.getElementById('bksnflog');if(!el)return;
+ const host='wss://trade.axelbroker.online';const log=[];
+ const render=()=>{el.innerHTML=`<div class="card"><div class="row" style="margin-bottom:8px"><b>Mensagens do jogo</b><button class="ghost" id="bksnfx">Parar</button></div>
+  <textarea readonly style="width:100%;height:240px;font-size:11px;font-family:ui-monospace,monospace;background:#0a0e17;color:#9fb0cc;border:1px solid var(--line);border-radius:10px;padding:8px;box-sizing:border-box">${esc(log.join('\n'))}</textarea>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">Deixe uma rodada rolar e me mande um print ou copie este texto.</p></div>`;
+  const x=document.getElementById('bksnfx');if(x)x.onclick=()=>{try{BKWS&&BKWS.close()}catch(e){}}};
+ if(!BKS||!BKS.token){log.push('Entre na corretora primeiro.');return render()}
+ try{if(BKWS)BKWS.close()}catch(e){}
+ log.push('Conectando em '+host+' …');render();
+ let ws;try{ws=new WebSocket(host+'/socket.io/?EIO=4&transport=websocket')}catch(e){log.push('Não consegui abrir: '+e.message);return render()}
+ BKWS=ws;
+ const add=s=>{if(log.length<150){log.push(s);render()}};
+ ws.onopen=()=>add('[conectado]');
+ ws.onmessage=ev=>{const d=String(ev.data);
+  if(d&&d[0]==='0'){add('<= open '+d.slice(0,180));try{ws.send('40{"token":"'+BKS.token+'"}');add('=> 40 (login enviado)')}catch(e){}return}
+  if(d==='2'){try{ws.send('3')}catch(e){}return}
+  add('<= '+d.slice(0,500));};
+ ws.onerror=()=>add('[erro de conexão — pode ser o endereço ou bloqueio de origem]');
+ ws.onclose=ev=>add('[fechado] code='+ev.code+(ev.reason?(' '+ev.reason):''));
 }
 function bkMsg(t,err){const el=document.getElementById('bkmsg');if(el)el.innerHTML=`<div class="${err?'err':'alert ok'}" style="margin:0">${esc(t)}</div>`}
 async function bkOrder(u,dir){
@@ -1003,7 +1017,7 @@ async function bkOrder(u,dir){
   <div class="row" style="justify-content:flex-end;gap:8px"><button class="ghost" data-close>Cancelar</button><button class="btn" id="bkok">Confirmar ${nome}</button></div>`);
  document.getElementById('bkok').onclick=async()=>{
   const b=document.getElementById('bkok');b.disabled=true;b.textContent='Enviando…';
-  try{const r=await bkApi('/transactions',{method:'POST',token:BKS.token,body:{symbol:'FAST',type:dir,direction:dir,amount_cents:cents,symbol_price:0,account_id:0}});
+  try{const r=await bkApi('/transactions',{method:'POST',token:BKS.token,body:{symbol:'FAST',type:dir,direction:dir,amount:cents,amount_cents:cents,expiration:1,symbol_price:0,account_id:0}});
    BKS._lastOrder=r;closeModal();bkMsg('Operação enviada! Atualizando saldo…');setTimeout(()=>broker(u),1000);
   }catch(e){BKS._lastOrder={erro:bkErr(e)};closeModal();bkMsg(bkErr(e),true)}};
 }
